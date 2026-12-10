@@ -33,7 +33,7 @@ class ObstacleMonitor(Node):
 
         self.closest_dist = None
 
-        # Read (x, y, z) points from the message
+        # Read x,y,z points from the message
         for x, y, z in point_cloud2.read_points(
             msg, field_names=('x', 'y', 'z'), skip_nans=True
         ):
