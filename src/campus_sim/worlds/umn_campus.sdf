@@ -32,10 +32,11 @@
       <link name="body">
         <inertial>
           <mass>70</mass>
-          <inertia><ixx>12</ixx><iyy>12</iyy><izz>1</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia>
+          <inertia><ixx>100000</ixx><iyy>100000</iyy><izz>1</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia>
         </inertial>
         <collision name="col">
           <geometry><capsule><radius>0.25</radius><length>1.2</length></capsule></geometry>
+          <surface><friction><ode><mu>0</mu><mu2>0</mu2></ode></friction></surface>
         </collision>
         <visual name="vis">
           <geometry><capsule><radius>0.25</radius><length>1.2</length></capsule></geometry>
