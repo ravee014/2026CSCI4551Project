@@ -8,14 +8,14 @@ class AudioCue(Node):
     def __init__(self):
         super().__init__('audio_cue')
         self.create_subscription(String, '/cue', self.cue_cb, 10)
-        self.create_subscription(String, '/wearer/warning_msg', self.cue_cb, 10)
 
     def cue_cb(self, msg):
-        self.get_logger().info(msg.data)
         try:
+            if msg.data.startswith('Obstacle'):
+                subprocess.run(['spd-say', '-C'])
             subprocess.Popen(['spd-say', msg.data])
         except FileNotFoundError:
-            self.get_logger().warn('spd-say is not installed, only printing the cue')
+            self.get_logger().warn('spd-say is not installed')
 
 
 def main():
