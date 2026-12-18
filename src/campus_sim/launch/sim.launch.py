@@ -100,8 +100,5 @@ def generate_launch_description():
         lidar_static_tf,
         imu_static_tf,
         rviz_node,
-        set_gz_resource,
-        gz_sim,
-        bridge,
         planner,
     ])

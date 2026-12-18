@@ -25,6 +25,7 @@ Everything is in one class, `RoutePlanner`:
 | `a_star(start, goal)` | The A* search (details below). Returns a list of node ids from start to goal. |
 | `plan()` | Snaps the wearer and goal with `nearest()`, runs `a_star()`, and builds a `nav_msgs/Path`: wearer position → route points → exact goal. Then it publishes it. |
 | `publish()` | Re-sends the last route with a fresh timestamp. The timer calls it every second so nodes that start late (RViz, guidance) still get the route. |
+| `draw_in_gazebo`, `gz_marker` | Draw the green path and the red goal ball in Gazebo (see "Route drawn in Gazebo"). |
 | `main()` | Starts ROS, creates the node and spins (keeps it running). |
 
 ### How `a_star` works
@@ -34,6 +35,13 @@ Everything is in one class, `RoutePlanner`:
 - `parent[n]`: which node we came from. Used at the end to walk backwards from the goal and rebuild the route.
 - For each neighbor `m`: if going through `n` is cheaper than what we had, update `cost[m]` and `parent[m]` and push `(cost + h, m)` onto the queue.
 - It stops when the goal is popped. On campus a route usually takes ~1 ms.
+
+## Route drawn in Gazebo
+Gazebo can't read ROS topics, so `draw_in_gazebo` uses Gazebo's marker service (`gz service -s /marker`). It treats the ground as flat, so everything floats at a fixed height:
+- **Green path** at 15 m: one flat box per route segment, rotated to point along it (yaw turned into a quaternion: `z = sin(yaw/2)`, `w = cos(yaw/2)`).
+- **Big red ball** at the goal.
+
+A new goal clears the old path first. The Gazebo window has to be open.
 
 ## Topics
 | Topic | Type | In/Out | What |
