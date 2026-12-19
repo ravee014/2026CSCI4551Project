@@ -1,8 +1,3 @@
-# run this once to make clean_edges.csv (the node doesn't run it)
-#   python3 make_clean_edges.py ../campus_sim
-#
-# some paths in the campus map go through buildings or right next to a wall,
-# so we throw those out and keep only the biggest connected set of paths
 import csv, math, sys
 
 GAP = 1.2   # paths must stay this far from walls (m)
