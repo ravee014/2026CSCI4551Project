@@ -6,7 +6,8 @@ from nav_msgs.msg import Odometry, Path
 from geometry_msgs.msg import PoseStamped
 from std_msgs.msg import String
 
-HEIGHT = 15       # draw the path at this height (m), ground is treated as flat
+HEIGHT = 1.0      # draw the path this far above the ground (m)
+PIECE = 20        # cut the drawn path into pieces this long (m) so it follows the hills
 GREEN = 'r: 0 g: 1 b: 0 a: 1'
 RED = 'r: 1 g: 0 b: 0 a: 1'
 # command that sends one drawing (a "marker") to gazebo, the request text goes at the end
@@ -44,6 +45,19 @@ class RoutePlanner(Node):
             self.edges[v].append(u)
         self.nodes = {n: xy for n, xy in self.nodes.items() if self.edges[n]}   # only points we can walk to
         self.get_logger().info(f'Loaded {len(self.nodes)} nodes')
+
+        # ground heights, the terrain mesh is a 65 x 65 grid of points
+        pts = []
+        for line in open(os.path.join(sim, 'models', 'umn_campus', 'meshes', 'terrain.obj')):
+            if line.startswith('v '):
+                pts.append([float(v) for v in line.split()[1:4]])
+        self.x0 = min(p[0] for p in pts)
+        self.y0 = min(p[1] for p in pts)
+        self.dx = (max(p[0] for p in pts) - self.x0) / 64   # size of one grid square
+        self.dy = (max(p[1] for p in pts) - self.y0) / 64
+        self.height = {}   # (column, row) -> z
+        for x, y, z in pts:
+            self.height[round((x - self.x0) / self.dx), round((y - self.y0) / self.dy)] = z
 
         self.pos = None    # where the wearer is
         self.path = None   # last route we made
@@ -126,23 +140,47 @@ class RoutePlanner(Node):
             self.path.header.stamp = self.get_clock().now().to_msg()
             self.route_pub.publish(self.path)
 
+    def ground_z(self, x, y):
+        # find the grid square (x, y) is in and blend its 4 corner heights
+        i, j = (x - self.x0) / self.dx, (y - self.y0) / self.dy
+        a, b = int(i), int(j)
+        fx, fy = i - a, j - b   # how far across the square (0 to 1)
+        h = self.height
+        return (h[a, b] * (1 - fx) * (1 - fy) + h[a + 1, b] * fx * (1 - fy)
+                + h[a, b + 1] * (1 - fx) * fy + h[a + 1, b + 1] * fx * fy)
+
     def draw_in_gazebo(self, points):
         # gazebo can't read ros topics, so we draw with its marker service
         subprocess.run(GZ_MARKER + ['action: DELETE_ALL ns: "route"'])   # clear old path
 
-        # one green box per segment, turned to face along it
-        for i in range(len(points) - 1):
-            (x1, y1), (x2, y2) = points[i], points[i + 1]
-            length = math.dist((x1, y1), (x2, y2))
-            if length < 0.1:
-                continue
-            yaw = math.atan2(y2 - y1, x2 - x1)
-            q = (0, 0, math.sin(yaw / 2), math.cos(yaw / 2))   # a turn as a quaternion
-            self.marker(i, 'BOX', ((x1 + x2) / 2, (y1 + y2) / 2, HEIGHT), (length, 3, 0.5), GREEN, q)
+        # cut long segments into short pieces so the path can follow the hills
+        pts = [points[0]]
+        for (x1, y1), (x2, y2) in zip(points, points[1:]):
+            n = max(1, int(math.dist((x1, y1), (x2, y2)) // PIECE))
+            for k in range(1, n + 1):
+                pts.append((x1 + (x2 - x1) * k / n, y1 + (y2 - y1) * k / n))
 
-        # big red ball where the route ends
+        # one green box per piece, sitting on the ground, turned and tilted to lie along it
+        for i in range(len(pts) - 1):
+            (x1, y1), (x2, y2) = pts[i], pts[i + 1]
+            flat = math.dist((x1, y1), (x2, y2))
+            if flat < 0.1:
+                continue
+            z1 = self.ground_z(x1, y1) + HEIGHT
+            z2 = self.ground_z(x2, y2) + HEIGHT
+            yaw = math.atan2(y2 - y1, x2 - x1)     # turn to face along the path
+            pitch = -math.atan2(z2 - z1, flat)     # tilt with the slope
+            # turn + tilt combined into one quaternion (what gazebo wants)
+            q = (-math.sin(yaw / 2) * math.sin(pitch / 2),
+                 math.cos(yaw / 2) * math.sin(pitch / 2),
+                 math.sin(yaw / 2) * math.cos(pitch / 2),
+                 math.cos(yaw / 2) * math.cos(pitch / 2))
+            length = math.dist((x1, y1, z1), (x2, y2, z2))
+            self.marker(i, 'BOX', ((x1 + x2) / 2, (y1 + y2) / 2, (z1 + z2) / 2), (length, 3, 0.3), GREEN, q)
+
+        # big red ball on the ground where the route ends
         gx, gy = points[-1]
-        self.marker(9999, 'SPHERE', (gx, gy, HEIGHT), (10, 10, 10), RED)
+        self.marker(9999, 'SPHERE', (gx, gy, self.ground_z(gx, gy) + 5), (10, 10, 10), RED)
 
     def marker(self, id, shape, pos, size, color, q=(0, 0, 0, 1)):
         req = (f'action: ADD_MODIFY ns: "route" id: {id} type: {shape} '
